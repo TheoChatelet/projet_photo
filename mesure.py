@@ -78,11 +78,21 @@ def mesurer_sur_maillage(dossier_travail="colmap_workspace", cote_reference_mm=N
         window_name="Mesure - Maj+Clic sur 2 ou 4 points, puis Q pour fermer",
         width=1280, height=720,
     )
+    # Un STL stocke 3 sommets par triangle : on fusionne les doublons (3 fois
+    # moins de points, et un ombrage lisse)
+    mesh.remove_duplicated_vertices()
     # Sans normales, Open3D affiche le maillage sans ombrage : une silhouette
     # grise uniforme où on ne voit ni les faces ni les arêtes
     mesh.compute_vertex_normals()
     mesh.paint_uniform_color([0.6, 0.6, 0.65])
-    vis.add_geometry(mesh)
+    # Le clic (Maj + clic) ne fonctionne que sur un NUAGE de points dans
+    # VisualizerWithEditing : sur un maillage, Open3D répond "No point has
+    # been picked". On affiche donc les sommets du maillage sous forme de
+    # nuage (mêmes numéros de points que mesh.vertices)
+    nuage = o3d.geometry.PointCloud(mesh.vertices)
+    nuage.normals = mesh.vertex_normals
+    nuage.colors = mesh.vertex_colors
+    vis.add_geometry(nuage)
     print("Maj + clic : 2 points (une distance) ou 4 points (cote connue puis cote à vérifier), puis Q.")
     vis.run()
     vis.destroy_window()
