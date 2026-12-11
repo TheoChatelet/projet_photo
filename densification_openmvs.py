@@ -80,13 +80,21 @@ def _lancer(nom_exe, arguments, dossier_travail_courant):
         print("\n".join(sortie_complete.strip().splitlines()[-10:]))
 
 
-def densifier(dossier_travail="colmap_workspace", repartir_de_zero=True):
+def densifier(dossier_travail="colmap_workspace", repartir_de_zero=True,
+              nb_vues_fusion=None, niveau_resolution=None):
     """
     Enchaîne : undistort (pycolmap) -> InterfaceCOLMAP -> DensifyPointCloud
     -> ReconstructMesh -> TextureMesh.
 
     repartir_de_zero : True = vide le dossier openmvs/ avant de commencer.
     Mettre False seulement pour comparer plusieurs essais dans le même dossier.
+
+    Réglages facultatifs de DensifyPointCloud (None = valeur par défaut d'OpenMVS) :
+    nb_vues_fusion    : nombre de photos qui doivent confirmer un point (défaut 3).
+                        4 enlève une partie des points parasites le long des arêtes.
+    niveau_resolution : 0 = cartes de profondeur en pleine résolution (1600 px),
+                        1 (défaut) = moitié. 0 donne des arêtes plus nettes,
+                        mais le calcul est environ 4 fois plus long.
 
     Retourne le chemin du nuage dense (.ply) et du maillage texturé.
     """
@@ -136,9 +144,14 @@ def densifier(dossier_travail="colmap_workspace", repartir_de_zero=True):
     # --tower-mode 0 : ce mode est fait pour les scènes de pylônes ou
     # bâtiments hauts, il n'apporte rien pour un petit objet posé sur une table
     print("Étape 3/4 : densification du nuage de points")
+    options_densification = [chemin_scene_mvs, "--tower-mode", "0"]
+    if nb_vues_fusion is not None:
+        options_densification += ["--number-views-fuse", str(nb_vues_fusion)]
+    if niveau_resolution is not None:
+        options_densification += ["--resolution-level", str(niveau_resolution)]
     _lancer(
         "DensifyPointCloud.exe",
-        [chemin_scene_mvs, "--tower-mode", "0"],
+        options_densification,
         dossier_travail_courant=dossier_openmvs,
     )
     chemin_nuage_dense = os.path.join(dossier_openmvs, "scene_dense.ply")
