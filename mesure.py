@@ -2,19 +2,27 @@
 Outil de mesure interactif sur le maillage final (modele_pour_impression.stl).
 
 Pourquoi : avant de faire confiance au modèle 3D pour réusiner ou réimprimer
-une pièce, il faut savoir de combien il s'écarte de la réalité. On clique
-2 points sur le maillage, l'outil donne la distance entre eux, à comparer
-à une vraie mesure au pied à coulisse sur la pièce physique.
+une pièce, il faut savoir de combien il s'écarte de la réalité.
+
+Le modèle est à un facteur d'échelle près (la reconstruction ne connaît pas
+la taille réelle) : une distance seule est donc en "unités du modèle", pas en
+mm. D'où deux paires de points :
+  - paire 1 = une cote CONNUE (mesurée au pied à coulisse) : elle donne l'échelle ;
+  - paire 2 = la cote à VÉRIFIER : elle est convertie en mm grâce à l'échelle.
+Le rapport paire 2 / paire 1 ne dépend pas de l'échelle : pour deux arêtes
+d'un cube, il doit valoir 1.
 
 Utilisation :
-  Maj (Shift) + Clic sur un point du maillage pour le sélectionner.
-  Sélectionne exactement 2 points, puis ferme la fenêtre (touche Q).
+  Maj (Shift) + Clic sur un point du maillage pour le sélectionner
+  (Maj + clic droit pour annuler le dernier point).
+  2 points = une distance ; 4 points = deux distances (référence puis vérification).
+  Fermer la fenêtre avec la touche Q.
 
 Lancement seul :
-  python mesure.py [dossier_de_travail] [distance_reference_mm]
+  python mesure.py [dossier_de_travail] [cote_reference_mm] [cote_verification_mm]
 
-  distance_reference_mm est optionnel : si fourni (mesure au pied à
-  coulisse sur la pièce réelle), l'écart en % est calculé automatiquement.
+  cote_reference_mm   : vraie longueur de la paire 1 (sert d'échelle)
+  cote_verification_mm: vraie longueur de la paire 2 (pour calculer l'écart)
 """
 
 import os
@@ -24,7 +32,37 @@ import numpy as np
 import open3d as o3d
 
 
-def mesurer_sur_maillage(dossier_travail="colmap_workspace", distance_reference_mm=None):
+def calculer_mesures(p, cote_reference_mm=None, cote_verification_mm=None):
+    """p : liste de points 3D choisis (2 ou 4). Affiche et renvoie les distances."""
+    d1 = float(np.linalg.norm(p[1] - p[0]))
+    print(f"\nDistance 1 : {d1:.6f} (unités du modèle)")
+    if len(p) < 4:
+        if cote_reference_mm:
+            print("Pour vérifier une cote, il faut 4 points : la paire 1 (cote connue) "
+                  "donne l'échelle, la paire 2 est la cote à vérifier.")
+        return d1, None
+
+    d2 = float(np.linalg.norm(p[3] - p[2]))
+    rapport = d2 / d1
+    print(f"Distance 2 : {d2:.6f} (unités du modèle)")
+    print(f"Rapport distance 2 / distance 1 : {rapport:.4f}")
+    if cote_reference_mm:
+        echelle = cote_reference_mm / d1
+        d2_mm = d2 * echelle
+        print(f"Échelle (paire 1 = {cote_reference_mm} mm) : {echelle:.4f} mm par unité")
+        print(f"Distance 2 mise à l'échelle : {d2_mm:.2f} mm")
+        if cote_verification_mm:
+            ecart = d2_mm - cote_verification_mm
+            print(f"Cote réelle de la paire 2 : {cote_verification_mm} mm")
+            print(f"Écart : {ecart:+.2f} mm ({100 * ecart / cote_verification_mm:+.2f} %)")
+        return d1, d2_mm
+    print("Sans cote de référence, seules les distances en unités du modèle et "
+          "leur rapport sont donnés (relance avec les cotes en mm pour l'écart).")
+    return d1, d2
+
+
+def mesurer_sur_maillage(dossier_travail="colmap_workspace", cote_reference_mm=None,
+                         cote_verification_mm=None):
     chemin_modele = os.path.join(dossier_travail, "modele_pour_impression.stl")
     print(f"Chargement du maillage : {chemin_modele}")
     mesh = o3d.io.read_triangle_mesh(chemin_modele)
@@ -37,44 +75,35 @@ def mesurer_sur_maillage(dossier_travail="colmap_workspace", distance_reference_
     # coordonnées ensuite, via get_picked_points()
     vis = o3d.visualization.VisualizerWithEditing()
     vis.create_window(
-        window_name="Mesure - Maj+Clic sur 2 points, puis Q pour fermer",
+        window_name="Mesure - Maj+Clic sur 2 ou 4 points, puis Q pour fermer",
         width=1280, height=720,
     )
+    # Sans normales, Open3D affiche le maillage sans ombrage : une silhouette
+    # grise uniforme où on ne voit ni les faces ni les arêtes
+    mesh.compute_vertex_normals()
+    mesh.paint_uniform_color([0.6, 0.6, 0.65])
     vis.add_geometry(mesh)
-    print(".")
+    print("Maj + clic : 2 points (une distance) ou 4 points (cote connue puis cote à vérifier), puis Q.")
     vis.run()
     vis.destroy_window()
 
     points_choisis = vis.get_picked_points()
-    if len(points_choisis) < 2:
-        print(f"Erreur : seulement {len(points_choisis)} point(s) sélectionné(s), il en faut 2.")
+    nb = len(points_choisis)
+    if nb < 2:
+        print(f"Erreur : seulement {nb} point(s) sélectionné(s), il en faut 2 ou 4.")
         return None
-    if len(points_choisis) > 2:
-        print(f"{len(points_choisis)} points sélectionnés : seuls les 2 derniers sont utilisés.")
+    if nb not in (2, 4):
+        garde = 4 if nb > 4 else 2
+        print(f"{nb} points sélectionnés : seuls les {garde} derniers sont utilisés.")
+        points_choisis = points_choisis[-garde:]
 
     sommets = np.asarray(mesh.vertices)
-    p1 = sommets[points_choisis[-2]]
-    p2 = sommets[points_choisis[-1]]
-    distance = float(np.linalg.norm(p2 - p1))
-
-    print(f"\nPoint 1 : {p1}")
-    print(f"Point 2 : {p2}")
-    print(f"Distance mesurée : {distance:.6f} (unité du modèle)")
-
-    if distance_reference_mm is not None:
-        ecart = abs(distance - distance_reference_mm) / distance_reference_mm * 100
-        print(f"Distance de référence (mesure physique) : {distance_reference_mm} mm")
-        print(f"Écart : {ecart:.2f} %")
-    else:
-        print(
-            "Pas de distance de référence fournie — relance avec "
-            "`python mesure.py <dossier> <distance_reference_mm>` pour calculer "
-            "l'écart une fois une mesure physique prise."
-        )
-    return distance
+    points = [sommets[i] for i in points_choisis]
+    return calculer_mesures(points, cote_reference_mm, cote_verification_mm)
 
 
 if __name__ == "__main__":
     dossier = sys.argv[1] if len(sys.argv) > 1 else "colmap_workspace"
     reference = float(sys.argv[2]) if len(sys.argv) > 2 else None
-    mesurer_sur_maillage(dossier, reference)
+    verification = float(sys.argv[3]) if len(sys.argv) > 3 else None
+    mesurer_sur_maillage(dossier, reference, verification)
