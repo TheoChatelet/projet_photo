@@ -1,0 +1,15 @@
+# Fichiers générés à chaque reconstruction (main.py efface ce dossier à chaque lancement)
+colmap_workspace/
+
+# Photos de la séance en cours : elles changent à chaque objet scanné
+Photos/*
+!Photos/.gitkeep
+
+# Résultats sauvegardés en local (STL, nuages de points...)
+Resultats/
+
+# Python et éditeur
+__pycache__/
+*.pyc
+.venv/
+.vscode/

@@ -1,0 +1,7 @@
+# Python 3.10 à 3.12 (64 bits) recommandé
+# Installation : pip install -r requirements.txt
+# OpenMVS n'est pas sur pip : voir le README (binaires Windows à télécharger)
+pycolmap
+opencv-python
+numpy
+open3d
