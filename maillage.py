@@ -11,6 +11,11 @@ Paramètres de la fonction :
     - profondeur_poisson : finesse du maillage (plus grand = plus de détails, plus long)
     - cible_triangles    : nombre de triangles visé après simplification (None = pas de simplification)
     - reparer_etancheite : True = tente de boucher les trous (voir l'avertissement plus bas)
+    - garder_plus_gros_morceau : True = supprime les petits morceaux détachés de l'objet
+      (bouts de plateau, bulles), comme Connectivity > Extract Largest Region dans ParaView
+    - quantile_faible_densite : part des sommets les moins soutenus par des points à
+      supprimer (0 = désactivé ; 0.02 à 0.05 enlève le voile que Poisson invente autour
+      des zones mal couvertes, mais ouvre des trous)
     - afficher_interface : True = ouvre la fenêtre 3D à la fin
 
 Lancement seul : python maillage.py [dossier_de_travail]
@@ -27,7 +32,9 @@ def mailler_et_preparer_impression(dossier_travail="colmap_workspace",
                                    profondeur_poisson=10,
                                    cible_triangles=1500000,
                                    reparer_etancheite=False,
-                                   afficher_interface=True):
+                                   afficher_interface=True,
+                                   garder_plus_gros_morceau=True,
+                                   quantile_faible_densite=0.0):
 
     chemin_ply = os.path.join(dossier_travail, "openmvs", "scene_dense.ply")
     print(f"Chargement du fichier : {chemin_ply}")
@@ -74,12 +81,27 @@ def mailler_et_preparer_impression(dossier_travail="colmap_workspace",
         pcd_propre, depth=profondeur_poisson
     )
 
-    # Désactivé pour l'instant : enlever les zones de faible densité supprime
-    # les "bulles" que Poisson invente là où il n'y a pas de points, mais ça
-    # ouvre des trous et le maillage n'est plus étanche
-    # print("Nettoyage des bordures du maillage...")
-    # triangles_a_enlever = densites < np.quantile(densites, 0.001)
-    # mesh.remove_vertices_by_mask(triangles_a_enlever)
+    # Poisson "invente" une surface là où il n'y a pas de points (voile autour
+    # d'une face isolée, jupe sous l'objet). Les sommets qui reposent sur peu de
+    # points peuvent être supprimés, mais ça ouvre des trous et le maillage n'est
+    # plus étanche : désactivé par défaut (quantile_faible_densite=0)
+    if quantile_faible_densite > 0:
+        densites = np.asarray(densites)
+        seuil_densite = np.quantile(densites, quantile_faible_densite)
+        print(f"Suppression des zones de faible densité ({quantile_faible_densite:.0%} des sommets)...")
+        mesh.remove_vertices_by_mask(densites < seuil_densite)
+
+    # Les petits morceaux détachés (bouts du plateau, bulles) ne font pas partie
+    # de l'objet : on ne garde que le plus gros morceau d'un seul tenant
+    if garder_plus_gros_morceau:
+        groupes, nb_par_groupe, _ = mesh.cluster_connected_triangles()
+        groupes = np.asarray(groupes)
+        nb_par_groupe = np.asarray(nb_par_groupe)
+        if len(nb_par_groupe) > 1:
+            plus_gros = int(nb_par_groupe.argmax())
+            mesh.remove_triangles_by_mask(groupes != plus_gros)
+            mesh.remove_unreferenced_vertices()
+            print(f"{len(nb_par_groupe) - 1} petit(s) morceau(x) détaché(s) supprimé(s)")
 
     # Simplification pour garder un STL d'une taille raisonnable pour le
     # logiciel d'impression, avec une perte de détail faible
