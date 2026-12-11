@@ -40,6 +40,7 @@ def executer_pipeline_securise(
         print(f"Nettoyage de {dossier_travail}, l'essai précédent")
         shutil.rmtree(dossier_travail)
 
+
     dossier_redim = os.path.join(dossier_travail, "images_redimensionnees")
     os.makedirs(dossier_redim, exist_ok=True)
 

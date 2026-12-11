@@ -60,7 +60,7 @@ class InterfacePipeline:
         # Une seule étape à la fois : deux étapes en parallèle écriraient
         # dans le même dossier de travail
         self.en_cours = False
-
+        
         self.var_dossier_source = tk.StringVar(value="Photos")
         self.var_dossier_travail = tk.StringVar(value="colmap_workspace")
 
@@ -70,9 +70,9 @@ class InterfacePipeline:
         self.var_openmvs_bin = tk.StringVar(value=densification_openmvs.OPENMVS_BIN)
         self.var_repartir_zero_2 = tk.BooleanVar(value=True)
 
-        self.var_profondeur_poisson = tk.IntVar(value=10)
+        self.var_profondeur_poisson = tk.IntVar(value=7)
         self.var_limiter_triangles = tk.BooleanVar(value=True)
-        self.var_cible_triangles = tk.StringVar(value="1500000")
+        self.var_cible_triangles = tk.StringVar(value="250000")
         self.var_reparer_etancheite = tk.BooleanVar(value=False)
 
         self.boutons_lancement = []
@@ -133,6 +133,7 @@ class InterfacePipeline:
         ttk.Entry(cadre, textvariable=self.var_dossier_source).grid(
             row=0, column=1, sticky="ew", padx=4
         )
+
         ttk.Button(
             cadre,
             text="Parcourir",
@@ -145,6 +146,7 @@ class InterfacePipeline:
         ttk.Entry(cadre, textvariable=self.var_dossier_travail).grid(
             row=1, column=1, sticky="ew", padx=4
         )
+        
         ttk.Button(
             cadre,
             text="Parcourir",
@@ -258,6 +260,17 @@ class InterfacePipeline:
         bouton_afficher_maillage.grid(row=1, column=5, sticky="e", padx=4, pady=3)
         self.boutons_affichage["maillage"] = bouton_afficher_maillage
 
+        # Même bouton "disponible seulement si le STL existe" que l'affichage :
+        # la mesure se fait sur le même fichier (modele_pour_impression.stl)
+        bouton_mesurer = ttk.Button(
+            cadre,
+            text="Mesurer",
+            command=self._mesurer_maillage,
+            state="disabled",
+        )
+        bouton_mesurer.grid(row=1, column=6, sticky="e", padx=4, pady=3)
+        self.boutons_affichage["mesure"] = bouton_mesurer
+
         return cadre
 
     def _section_journal(self, parent):
@@ -333,7 +346,7 @@ class InterfacePipeline:
                 fonction_cible()
             # Toutes les erreurs sont attrapées exprès : sinon le thread
             # meurt en silence et l'interface reste bloquée sur "en cours".
-            # noqa dit à Ruff que c'est voulu.
+            # noqa: dit à Ruff que c'est voulu.
             except Exception:  # noqa: BLE001
                 erreur = traceback.format_exc()
             finally:
@@ -470,6 +483,8 @@ class InterfacePipeline:
             state="normal" if os.path.isfile(self._chemin_nuage_dense()) else "disabled")
         self.boutons_affichage["maillage"].configure(
             state="normal" if os.path.isfile(self._chemin_stl()) else "disabled")
+        self.boutons_affichage["mesure"].configure(
+            state="normal" if os.path.isfile(self._chemin_stl()) else "disabled")
 
     # Vérification toutes les 2 s : les fichiers peuvent apparaître ou
     # disparaître en dehors de l'interface (script lancé à la main, dossier
@@ -500,6 +515,12 @@ class InterfacePipeline:
         # interface_maillage.py et pas maillage.py : maillage.py recalcule
         # tout et écraserait le STL fait avec les réglages choisis
         self._lancer_script_affichage("interface_maillage.py", self.var_dossier_travail.get())
+
+    def _mesurer_maillage(self):
+        # Même logique que _afficher_maillage : fenêtre Open3D dans un
+        # processus séparé, la sélection de points et le résultat
+        # s'affichent dans la console de ce processus-là, pas ici
+        self._lancer_script_affichage("mesure.py", self.var_dossier_travail.get())
 
 
 if __name__ == "__main__":
